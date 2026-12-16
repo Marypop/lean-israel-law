@@ -1,0 +1,47 @@
+{
+  "source": "R2934136L218:dd1c6d206a50ca64578dde174f76382f2174dbe52823dcb5f924bf9818a66759",
+  "quote": ": (א) נותן שירותי תשלום למשלם שאינו נותן שירות ייזום מתקדם יהיה אחראי כלפי המשלם לביצוע של הוראת התשלום במדויק כל עוד לא קיבל נותן שירותי התשלום למוטב את הכספים המועברים במסגרת פעולת התשלום.",
+  "effect": "The payer's provider is responsible to the payer for exact execution of the payment order.",
+  "limits": "Covers §19(a). Initiation services and the payee's provider liability are not modeled, nor are defences elsewhere in the law.",
+  "facts": {
+    "isPayersPaymentServiceProvider": "Bool",
+    "isAdvancedInitiationService": "Bool",
+    "payeesProviderReceivedFunds": "Bool"
+  },
+  "when": "isPayersPaymentServiceProvider and not isAdvancedInitiationService and not payeesProviderReceivedFunds",
+  "requires": "isPayersPaymentServiceProvider and not isAdvancedInitiationService",
+  "examples": [
+    {
+      "input": {
+        "isPayersPaymentServiceProvider": true,
+        "isAdvancedInitiationService": false,
+        "payeesProviderReceivedFunds": false
+      },
+      "supports": true
+    },
+    {
+      "input": {
+        "isPayersPaymentServiceProvider": true,
+        "isAdvancedInitiationService": false,
+        "payeesProviderReceivedFunds": true
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "isPayersPaymentServiceProvider": true,
+        "isAdvancedInitiationService": true,
+        "payeesProviderReceivedFunds": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "isPayersPaymentServiceProvider": false,
+        "isAdvancedInitiationService": false,
+        "payeesProviderReceivedFunds": false
+      },
+      "supports": false
+    }
+  ]
+}
