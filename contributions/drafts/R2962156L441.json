@@ -1,0 +1,187 @@
+{
+  "source": "R2962156L441:43672b2844eca54d0caaabad9b76e43d1a60d10a71f61a20825cc9044c5522c3",
+  "quote": "(א) בעלי הדירות רשאים לערוך תקנון ולשנות את הוראותיו ברוב של בעלי הדירות ששני שלישים של הרכוש המשותף צמודים לדירותיהם, אולם אין לקבוע או לשנות בתקנון זכויות של בעלי דירות או להטיל עליהם חובות או תשלומים מסוג או בשיעור שלא פורשו בחוק זה אלא בהסכמתם, ואין לקבוע הצמדה של חלק מסויים מהרכוש המשותף לדירה פלונית אלא בהסכמת כל בעלי הדירות.",
+  "effect": "A proposed bylaws provision has the support and consents that section 62(a) requires for making or changing it.",
+  "limits": "Support is measured by common-property shares of the supporting apartments (any one unit); no separate head-count majority is assumed, to be confirmed by a reviewer. Takes the stricter reading: any setting or changing of owners' rights needs the consent of those concerned, and 'of a kind or rate not specified in this law' limits only duties and payments (compare section 12(b) of the standard bylaws). If it also limits rights, some rights changes pass without that consent, so false does not rule them out. External: whether rights are set or changed and who is concerned. thoseOwnersConsent and allOwnersConsent include long-lease and sub-lease lessors (62(b)); how shares are counted between lessor and lessee is unresolved. Not modelled: section 71ב(a)(1), which notwithstanding the end of 62(a) allows attaching common parts to enlarge an apartment without unanimity (three quarters of the apartments with two thirds of the common property; sixty percent of the apartments for a protected room), subject to its other conditions and to any exclusion under 71ד. False does not rule out that route. Also omitted: registration (62(c)), 62(a1) transfers, the bar in 55(c) on attaching stairwells, elevators, shelters and shared facilities, and other special majorities.",
+  "facts": {
+    "totalShare": "Nat",
+    "supportingShare": "Nat",
+    "setsOrChangesOwnerRights": "Bool",
+    "imposesUnlistedDutyOrPayment": "Bool",
+    "thoseOwnersConsent": "Bool",
+    "attachesCommonPart": "Bool",
+    "allOwnersConsent": "Bool"
+  },
+  "when": "totalShare > 0 and supportingShare <= totalShare and supportingShare * 3 >= totalShare * 2 and (not (setsOrChangesOwnerRights or imposesUnlistedDutyOrPayment) or thoseOwnersConsent) and (not attachesCommonPart or allOwnersConsent)",
+  "requires": "supportingShare * 2 > totalShare and (not attachesCommonPart or allOwnersConsent)",
+  "examples": [
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 67,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": true
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 66,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "totalShare": 3,
+        "supportingShare": 2,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": true
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 100,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": true
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 101,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "totalShare": 0,
+        "supportingShare": 0,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 80,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": true,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 80,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": true,
+        "thoseOwnersConsent": true,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": true
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 60,
+        "setsOrChangesOwnerRights": false,
+        "imposesUnlistedDutyOrPayment": true,
+        "thoseOwnersConsent": true,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 80,
+        "setsOrChangesOwnerRights": true,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 80,
+        "setsOrChangesOwnerRights": true,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": true,
+        "attachesCommonPart": false,
+        "allOwnersConsent": false
+      },
+      "supports": true
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 90,
+        "setsOrChangesOwnerRights": true,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": false,
+        "attachesCommonPart": true,
+        "allOwnersConsent": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 90,
+        "setsOrChangesOwnerRights": true,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": true,
+        "attachesCommonPart": true,
+        "allOwnersConsent": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "totalShare": 100,
+        "supportingShare": 100,
+        "setsOrChangesOwnerRights": true,
+        "imposesUnlistedDutyOrPayment": false,
+        "thoseOwnersConsent": true,
+        "attachesCommonPart": true,
+        "allOwnersConsent": true
+      },
+      "supports": true
+    }
+  ]
+}
