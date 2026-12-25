@@ -124,29 +124,70 @@ for (const language of ["he", "en"]) {
   test(language + " copy a volunteer task with a manual clipboard fallback", async t => {
     const page = await open(t, language, "");
     const button = page.locator("[data-copy-task]");
+    const group = page.getByRole("group", { name: language === "he" ? "מספר סעיפים" : "Number of sections" });
+    const option = size => group.getByRole("radio", { name: String(size), exact: true });
+    const feedback = page.locator("#contribute .task-feedback");
+    const field = feedback.locator("textarea");
+    const tasks = new Map();
+    const workspace = page.locator("#contribute [data-workspace]");
+    async function checkLink(lang, size) {
+      assert.ok(await workspace.isVisible());
+      const url = new URL(await workspace.getAttribute("href"));
+      assert.equal(url.origin, "https://volunteer-production-9d45eae4.up.railway.app");
+      assert.equal(url.pathname, "/");
+      assert.deepEqual([...url.searchParams], [["lang", lang], ["size", String(size)]]);
+    }
+    assert.ok(await option(1).isChecked());
     await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
       configurable: true, value: { writeText: async value => { window.copiedTask = value; } }
     }));
-    await button.click();
-    const task = await page.evaluate(() => window.copiedTask);
-    assert.ok(task.includes("https://github.com/matanpaul/lean-israel-law"));
-    assert.ok(task.includes("AGENTS.md"));
-    assert.match(task, language === "he" ? /בקשו אישור/ : /Ask before posting/);
-    await page.locator(".task-feedback").getByText(/Copied|הועתקה/).waitFor();
+    for (const size of [1, 5, 10]) {
+      await option(size).check();
+      await checkLink(language, size);
+      assert.equal(await feedback.textContent(), "");
+      await button.click();
+      await feedback.getByText(/Copied|הועתקה/).waitFor();
+      const task = await page.evaluate(() => window.copiedTask);
+      tasks.set(size, task);
+      assert.ok(task.includes("https://github.com/matanpaul/lean-israel-law"));
+      assert.ok(task.includes("AGENTS.md"));
+      assert.match(task, language === "he" ? /בקשו אישור/ : /Ask before posting/);
+      if (size === 1) {
+        assert.match(task, language === "he" ? /סעיף אחד/ : /one section/);
+        assert.doesNotMatch(task, /--size/);
+      } else {
+        assert.ok(task.includes("python3 tools/contribute.py start --size " + size));
+        assert.ok(task.includes(language === "he" ? size + " סעיפים קשורים מאותו חוק"
+          : size + " related sections from the same law"));
+        assert.match(task, language === "he" ? /בקשת משיכה אחת/ : /single pull request/);
+      }
+    }
     await checkLayout(page);
     await page.goto(base+"review.html#contribute");
+    assert.equal(await page.getAttribute("[data-history]","href"),
+      "https://volunteer-production-9d45eae4.up.railway.app/?lang="+language+"#history");
+    assert.ok(await option(1).isChecked());
     await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async () => { throw Error("denied"); } }
     }));
-    await button.click();
-    const field = page.locator("#contribute textarea");
-    assert.equal(await field.inputValue(), task);
-    assert.equal(await field.evaluate(el => el.selectionEnd - el.selectionStart), task.length);
+    await page.setViewportSize({width:320, height:850});
+    for (const [size, task] of tasks) {
+      await option(size).check();
+      await checkLink(language, size);
+      assert.equal(await field.count(), 0);
+      await button.click();
+      assert.equal(await field.inputValue(), task);
+      assert.equal(await field.evaluate(el => el.selectionEnd - el.selectionStart), task.length);
+    }
     await checkLayout(page);
     await page.click("#lang");
     assert.equal(await field.count(), 0);
+    assert.ok(await page.getByRole("radio", { name: "10" }).isChecked());
+    await checkLink(language === "he" ? "en" : "he", 10);
     await button.click();
-    assert.notEqual(await field.inputValue(), task);
+    const switched = await field.inputValue();
+    assert.match(switched, language === "he" ? /10 related sections/ : /10 סעיפים קשורים/);
+    assert.match(switched, /--size 10/);
   });
 
   test(language + " community review keeps answers separate and asks for credit consent", async t => {
@@ -313,12 +354,16 @@ for (const language of ["he", "en"]) {
       assert.ok(fs.existsSync(path.join(site, "../results", labels.csv)));
       assert.equal(await page.locator("tbody tr").count(), Math.min(25, report.total));
       if (report.total) {
-        const link = page.locator(".evidence-link").first();
-        const draft = new URL(await link.getAttribute("href"));
-        assert.equal(draft.pathname, "/matanpaul/lean-israel-law/issues/new");
-        assert.ok(draft.searchParams.get("title").startsWith("[finding-" + type + "]"));
-        assert.ok(draft.searchParams.get("body").includes(results.counts.latest_revision));
-        assert.ok(draft.searchParams.get("body").includes(String(report.rows[0][0])));
+        assert.ok(await page.locator(".evidence-link").first().isVisible());
+        assert.equal(await page.locator('a[href*="/issues/new"]').count(),0);
+        assert.ok(await page.isVisible("#report-history"));
+        const guide = await page.innerText(".report-guide");
+        assert.match(guide, language === "he" ? /בלי חשבון GitHub/ : /without a GitHub account/);
+        assert.match(guide, language === "he" ? /פתיחת טופס דיווח/ : /Open report form/);
+        assert.match(guide, language === "he" ? /באותו דפדפן/ : /same browser/);
+        assert.match(await page.innerText("#raw-report"), /GitHub/);
+        const history = new URL(await page.getAttribute("#report-history","href"));
+        assert.equal(history.href, "https://volunteer-production-9d45eae4.up.railway.app/?lang="+language+"#history");
       }
       if (type === "internal") {
         assert.match(await page.getAttribute("#scope a", "href"), /internal-unchecked[.]csv$/);
@@ -361,37 +406,64 @@ for (const language of ["he", "en"]) {
     assert.ok(await page.locator(".help-instructions summary").evaluate(node => node === document.activeElement));
     await page.keyboard.press("Enter");
     assert.ok(await page.locator(".help-instructions").evaluate(node => node.open));
+    assert.match(await page.innerText(".help-instructions"), language === "he" ?
+      /בפומבי ב־GitHub.*אישור הצוות/ : /publicly on GitHub.*team’s approval/);
   });
 }
 
 for (const language of ["he", "en"]) {
+  test(language + " submit the exact finding without a GitHub login or an implicit write", async t => {
+    const page = await open(t, language, "findings.html?type=external");
+    const workspace = "https://volunteer-production-9d45eae4.up.railway.app/";
+    const visits = [];
+    await page.route(workspace+"**", route => {
+      visits.push(route.request().method());
+      return route.fulfill({contentType:"text/html",body:"<main>Review form</main>"});
+    });
+    await page.locator(".evidence-link").first().click();
+    const items = JSON.parse(read("data/evidence/external-0.json")).groups[0];
+    await page.locator(".evidence-pager button").last().click();
+    assert.deepEqual(visits,[]);
+    const openForm = language === "he" ? "פתיחת טופס דיווח" : "Open report form";
+    assert.equal(await page.innerText(".evidence-draft"),openForm);
+    assert.match(await page.innerText(".evidence-review p"),language === "he" ? /ההגשות שלי/ : /My submissions/);
+    await page.click(".evidence-draft");
+    await page.waitForURL(workspace+"?lang="+language+"&finding="+items[1].id);
+    const duplicates = JSON.parse(read("data/evidence/duplicates-0.json"));
+    await page.goto(base+"findings.html?type=duplicates");
+    assert.equal(await page.locator(".evidence-link").nth(1).innerText(),openForm);
+    await page.locator(".evidence-link").nth(1).click();
+    await page.waitForURL(workspace+"?lang="+language+"&finding="+duplicates.groups[1][0].id);
+    await page.goto(base+"findings.html?lang="+language);
+    await page.click("#report-history");
+    await page.waitForURL(workspace+"?lang="+language+"#history");
+    assert.deepEqual(visits,["GET","GET","GET"]);
+  });
+
   test(language + " inspect a pinned finding without losing the filter or posting a review", async t => {
     const page = await open(t, language, "findings.html?type=external");
     const dialog = page.locator("#evidence");
     const trigger = page.locator(".view-evidence").first();
     const draft = async () => new URL(await dialog.locator(".evidence-draft").getAttribute("href"));
-    const details = async () => (await draft()).searchParams.get("body");
     const verifyItem = async (meta, item) => {
       await dialog.locator(".finding-id").waitFor();
       assert.equal(await dialog.locator(".finding-id").textContent(), item.id);
       const url = await draft();
-      assert.equal(url.origin + url.pathname, "https://github.com/matanpaul/lean-israel-law/issues/new");
-      const body = url.searchParams.get("body");
-      assert.ok(body.includes(item.id));
+      assert.equal(url.origin + url.pathname, "https://volunteer-production-9d45eae4.up.railway.app/");
+      assert.deepEqual([...url.searchParams], [["lang",language],["finding",item.id]]);
+      assert.equal(url.hash, "");
+      assert.equal(await dialog.locator('a[href*="/issues/new"]').count(),0);
       const csv = await dialog.locator(".evidence-csv").getAttribute("href");
       assert.ok(csv.includes("/blob/" + (meta.csv_commit || "main") + "/results/"));
       assert.ok(csv.endsWith("#L" + item.line));
-      assert.ok(body.includes(csv));
       if (item.revision) {
         const source = "https://he.wikisource.org/w/index.php?oldid=" + item.revision;
         assert.equal(await dialog.locator(".pinned-source").getAttribute("href"), source);
-        assert.ok(body.includes(source));
       } else {
         assert.equal(await dialog.locator(".pinned-source").count(), 0);
       }
       for (const name of item.candidates) {
         assert.ok((await dialog.locator(".evidence-candidates").textContent()).includes(name));
-        assert.ok(body.includes(name));
       }
     };
     const preview = async type => {
@@ -415,15 +487,10 @@ for (const language of ["he", "en"]) {
     assert.ok(await dialog.locator(".evidence-head button").evaluate(node => node === document.activeElement));
     if (results.verified) assert.ok((await dialog.innerText()).includes(external.proof_digest.slice(0,12)));
     await preview("external");
-    const credit = dialog.locator("input[type=checkbox]");
-    assert.equal(await credit.isChecked(), false);
-    assert.match(await details(), /No site credit requested|ללא קרדיט באתר/);
-    await credit.check();
-    assert.match(await details(), /I would like site credit|ארצה קרדיט באתר/);
+    assert.equal(await dialog.locator("input[type=checkbox]").count(),0);
     await dialog.locator(".evidence-pager button").last().click();
     await verifyItem(external, items[1]);
-    assert.ok(!(await details()).includes(items[0].id));
-    assert.equal(await credit.isChecked(), false);
+    assert.ok(!(await draft()).href.includes(items[0].id));
     await dialog.locator("select").selectOption(String(items.length - 1));
     await verifyItem(external, items.at(-1));
     await page.keyboard.press("Escape");
@@ -482,6 +549,19 @@ for (const language of ["he", "en"]) {
     }
   });
 }
+
+test("workspace language reaches findings and follows a later language switch", async t => {
+  const page = await open(t,"he","findings.html");
+  await page.goto(base+"findings.html?lang=en&type=duplicates");
+  await page.waitForSelector(".evidence-link");
+  assert.equal(await page.getAttribute("html","lang"),"en");
+  assert.match(await page.getAttribute("#report-history","href"),/lang=en#history$/);
+  await page.click("#lang");
+  await page.reload();
+  await page.waitForSelector(".evidence-link");
+  assert.equal(await page.getAttribute("html","lang"),"he");
+  assert.match(await page.getAttribute("#report-history","href"),/lang=he#history$/);
+});
 
 test("Hebrew law aliases resolve to parent laws and preserve ambiguous names", async t => {
   const page = await open(t, "he", "laws.html?q=" + encodeURIComponent("חוק הלאום"));
@@ -557,7 +637,9 @@ test("spelling variants retain exact title precedence and distinct Hebrew words"
     ["חוק המסים", "חוק המסים", 0, 1, 10, 0, 0],
     ["חוק המיסים", "חוק המיסים", 0, 1, 1, 0, 0],
     ["חוק צוואה", "חוק צוואה", 0, 1, 1, 0, 0],
-    ["חוק צואה", "חוק צואה", 0, 1, 1, 0, 0]
+    ["חוק צואה", "חוק צואה", 0, 1, 1, 0, 0],
+    ["ייכנס לתוקף", "ייכנס לתוקף", 0, 1, 1, 0, 0],
+    ["יכנס את הדירקטוריון", "יכנס את הדירקטוריון", 0, 1, 1, 0, 0]
   ]}));
   await page.reload();
   await page.waitForSelector("td.instrument");
@@ -571,6 +653,8 @@ test("spelling variants retain exact title precedence and distinct Hebrew words"
   assert.deepEqual(await titles(), ["חוק צוואה"]);
   await page.fill("#q", "חוק צואה");
   assert.deepEqual(await titles(), ["חוק צואה"]);
+  await page.fill("#q", "ייכנס");
+  assert.deepEqual(await titles(), ["ייכנס לתוקף"]);
 });
 
 for (const language of ["he", "en"]) {
@@ -604,9 +688,18 @@ for (const language of ["he", "en"]) {
     assert.equal(new URL(page.url()).searchParams.has("exact"), false);
 
     // The generated vocabulary contains both forms, with no evidence for a merge.
-    for (const word of ["צואה", "פטורים", "פיטורים", "שכר", "שכיר", "שוכר", "קלות", "קולות"]) {
+    for (const word of ["צואה", "פטורים", "הפרטה", "הפרתה", "חומרה", "טובין", "תפקידו", "תפקידיו", "שעורה", "שכר", "שכיר", "שוכר", "קלות", "קולות"]) {
       await page.fill("#q", word);
       assert.ok(await page.isHidden(".spelling-options"), word);
+    }
+    // Grammatical endings, and an unseen ending with a single real reading.
+    for (const [word, forms] of [["פיטורים", ["פיטורין"]], ["נזיקין", ["נזיקים"]],
+      ["מיסי", ["מסי"]], ["נסיונם", ["ניסיונם"]], ["צבורית", ["ציבורית"]],
+      ["חנוכי", ["חינוכי"]], ["תפישה", ["תפיסה"]], ["מסויים", ["מסוים"]], ["משכנטה", ["משכנתה", "משכנתא"]],
+      ["אוניברסיתה", ["אוניברסיטה"]]]) {
+      await page.fill("#q", word);
+      assert.deepEqual((await page.locator(".spelling-options bdi").textContent()).split(", ").sort(),
+        [...forms].sort(), word);
     }
     await page.goto(base + "findings.html?type=external&q=" + encodeURIComponent("המיסים"));
     await page.waitForSelector("td.cited_name");
@@ -616,6 +709,45 @@ for (const language of ["he", "en"]) {
     assert.match(await page.locator("td.cited_name").first().textContent(), /חוק המסים/);
   });
 }
+
+test("spelling search separates convening, entering, dismissal and exemption", async t => {
+  const page = await open(t, "he", "laws.html");
+  await page.waitForSelector("td.instrument");
+  const search = async word => {
+    await page.fill("#q", word);
+    await page.waitForSelector(".body-match");
+    return page.textContent(".result-line [role=status]");
+  };
+  // פקודת השותפויות §65ד contains יכנס את הדירקטוריון (convene the board).
+  // The query for entering must not pick up that occurrence.
+  await search("ייכנס");
+  assert.ok(await page.isHidden(".spelling-options"));
+  const dismissed = await search("פיטורים");
+  assert.equal(await search("פיטורין"), dismissed);
+  assert.equal(await page.textContent(".spelling-options bdi"), "פיטורים");
+  for (const word of ["פטורין", "לפטורין", "שייכנסו", "יכנס"]) {
+    await page.fill("#q", word);
+    assert.ok(await page.isHidden(".spelling-options"), word);
+  }
+  await page.fill("#q", "לפיטורין");
+  assert.equal(await page.textContent(".spelling-options bdi"), "לפיטורים");
+});
+
+test("missing reviewed families leave learned spelling and exact mode working", async t => {
+  const page = await open(t, "he", "index.html");
+  await page.route("**/data/search/families.json*", route => route.fulfill({status: 404}));
+  await page.goto(base + "laws.html?q=" + encodeURIComponent("פקודת המיסים"));
+  await page.waitForSelector(".body-match");
+  assert.match(await page.textContent(".spelling-options"), /המסים/);
+  const total = () => page.textContent(".result-line [role=status]");
+  const learned = await total();
+  await page.locator(".spelling-options button").click();
+  await page.waitForSelector(".body-match");
+  assert.notEqual(await total(), learned);
+  await page.locator(".spelling-options button").click();
+  await page.waitForSelector(".body-match");
+  assert.equal(await total(), learned);
+});
 
 test("an unavailable spelling index leaves the literal catalog usable", async t => {
   const page = await open(t, "he", "laws.html");
@@ -686,8 +818,8 @@ for (const language of ["he", "en"]) {
     assert.match((await draft()).get("title"),/§ 4/);
     const prompt = decodeURIComponent(await page.getAttribute("#law-guide","href"));
     assert.match(prompt,/§ 4/);
-    assert.match(prompt,/Lean 4/);
-    assert.match(prompt,/lake env lean -DwarningAsError=true IlLaw\/NationState.lean/);
+    const pin = read("../lean-toolchain").trim().split(":v")[1];
+    assert.ok(prompt.includes(`Lean ${pin} · lake env lean -DwarningAsError=true IlLaw/NationState.lean`));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.fill("#law-title","חוק לדוגמה");
     assert.equal(await page.locator("#law-links a").count(),2);
@@ -1136,5 +1268,240 @@ for (const lang of ["he","en"]) {
     await p.reload();
     assert.ok(await p.isVisible("#community > a"));
     assert.equal(await p.locator("#community li").count(),0);
+  });
+}
+
+test("area of law narrows results, keeps their order and explains inherited areas", async t => {
+  const page = await open(t, "he", "laws.html?q=" + encodeURIComponent("שכר"));
+  const total = async () => {
+    await page.waitForFunction(() => {
+      const line = document.querySelector(".result-line");
+      return line && !/מחפשים|Searching/.test(line.textContent);
+    });
+    return Number((await page.textContent(".result-line [role=status]")).match(/(?:מתוך|of) ([\d,]+)/)[1].replace(",", ""));
+  };
+  const all = await total();
+  const label = await page.textContent("#area option[value='תעסוקה']");
+  const count = Number(label.match(/\(([\d,]+)\)/)[1].replace(",", ""));
+  await page.selectOption("#area", "תעסוקה");
+  assert.equal(await total(), count);
+  assert.ok(count > 0 && count < all);
+  assert.equal(new URL(page.url()).searchParams.get("area"), "תעסוקה");
+
+  // The choice survives a reload and a language change.
+  await page.reload();
+  assert.equal(await total(), count);
+  await page.click("#lang");
+  assert.match(await page.locator("#area option:checked").textContent(), /^Employment \(/);
+  await page.click(".result-line button");
+  assert.equal(await page.inputValue("#area"), "");
+  assert.equal(new URL(page.url()).searchParams.get("area"), null);
+
+  await page.fill("#q", "תקנות שעות עבודה בשמירה");
+  await page.locator(".law-toggle").first().click();
+  const areas = page.locator(".law-areas").first();
+  assert.match(await areas.textContent(), /Employment.*inferred from an opening reference to חוק שעות עבודה ומנוחה/);
+  await areas.locator("a").first().click();
+  await page.waitForSelector(".tablebox");
+  assert.equal(await page.inputValue("#area"), "תעסוקה");
+});
+
+test("the catalog explains authority, title and ambiguous area matches in both languages", async t => {
+  const page = await open(t, "he", "laws.html");
+  await page.waitForSelector("td.instrument");
+  const titles = JSON.parse(read("data/laws.json")).map(row => row[0]);
+  const examples = [
+    ["הפסקת חברות בכנסת לפי הוראות סעיף 42ג", /פנסיה.*שירות הציבור.*פסקת ההסמכה.*חוק גמלאות/, /Public service.*inferred.*authority clause/],
+    ["צו הטיס (הגבלות על הטיסה ואכרזת אזור אסור) (אזור הגדה המערבית)", /משוער לפי התאמת הכותרת.*חוק הטיס/, /inferred from a title match with חוק הטיס/],
+    ["תקנות בתי המשפט (גישור)", /מוזכרים כמה חוקים/, /Several laws are mentioned.*inferred/],
+  ];
+  for (const [part, hebrew, english] of examples) {
+    const title = titles.find(s => s.includes(part));
+    assert.ok(title, part);
+    await page.fill("#q", title);
+    await page.locator(".law-toggle").first().click();
+    const note = page.locator(".law-areas").first();
+    assert.match(await note.textContent(), hebrew);
+    await page.click("#lang");
+    if (!await note.isVisible()) await page.locator(".law-toggle").first().click();
+    assert.match(await note.textContent(), english);
+    await page.click("#lang");
+  }
+});
+
+test("search works without the areas file", async t => {
+  const page = await open(t, "he", "index.html");
+  await page.route("**/areas.json*", route => route.fulfill({ status: 404 }));
+  await page.goto(base + "laws.html?area=" + encodeURIComponent("תעסוקה"));
+  await page.waitForSelector(".tablebox");
+  assert.equal(await page.locator("#area").isVisible(), false);
+  assert.match(await page.textContent(".result-line"), /6,239/);
+});
+
+for (const language of ["he", "en"]) {
+  test(language + " Z3 report connects the original gaps to the added examples", async t => {
+    const p = await open(t, language, "discovery.html");
+    await p.waitForSelector("#dc-report:not([hidden])");
+    await checkLayout(p);
+    const rules = p.locator("#dc-rules details");
+    assert.equal(await rules.count(), 54);
+    assert.equal(await p.locator("#dc-rules .dc-case").count(), 67);
+    assert.equal(await p.locator("#dc-rules mark").count(), 80);
+    assert.equal(await p.locator("#dc-interactions details").count(), 9);
+    assert.deepEqual(await p.locator("#dc-comparison tbody tr:last-child td").allTextContents(), ["80", "0"]);
+    assert.match(await p.getAttribute("a.dc-download", "href"), /^discovery-evidence\.zip/);
+    await p.fill("#dc-query", "R2934042L109");
+    assert.equal(await rules.count(), 1);
+    await p.click("#dc-rules summary");
+    assert.match(await p.innerText("#dc-rules .dc-case"), /acting = 2/);
+    for (const width of [360, 900, 1280]) {
+      await p.setViewportSize({width, height: 820});
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await p.click("#lang");
+    assert.ok(await p.isVisible("#dc-rules .dc-case"));
+    await p.click("#dc-clear");
+    await p.selectOption("#dc-filter", "inactive");
+    assert.equal(await rules.count(), 2);
+    await p.selectOption("#dc-filter", "equivalent");
+    assert.equal(await rules.count(), 1);
+  });
+}
+
+for (const language of ["he", "en"]) {
+  test(language + " consequence audit traces conflicts to evidence and source drafts", async t => {
+    const p = await open(t, language, "consequences.html");
+    await p.waitForSelector("#audit-results:not([hidden])");
+    const report = JSON.parse(read("consequences-data.json"));
+    const rows = p.locator("#audit-list details");
+    assert.equal(await rows.count(), report.summary.baseline.open);
+    await p.click("#audit-scoped");
+    assert.equal(await rows.count(), report.summary.firstReview.open);
+    assert.equal(report.summary.results.open, 0);
+    for (const [id,proof] of [[14,"noticeAndKnowledge"],[76,"grossAndPayable"]]) {
+      const pair = p.locator("#pair-" + id);
+      await pair.locator(":scope > summary").click();
+      await pair.locator(".audit-review li").first().waitFor();
+      assert.equal(await pair.locator(".audit-review li").count(), 4);
+      assert.ok((await pair.innerText()).includes(proof));
+      assert.ok((await pair.innerText()).includes("FirstReview.effective" + id));
+      await checkLayout(p);
+    }
+    await p.selectOption("#audit-filter", "separate");
+    assert.equal(await rows.count(), 2);
+    await rows.first().locator("summary").click();
+    await p.waitForSelector(".audit-review a");
+    assert.match(await p.innerText(".audit-review"), /voucher_channel_satisfied/);
+    await p.click("#audit-list details details summary");
+    assert.match(await p.innerText("#audit-list details details"), /paidByProjectVoucher/);
+    await p.click("#audit-reviewed");
+    await p.fill("#audit-search","8068/11");
+    assert.equal(await rows.count(), 1);
+    await rows.first().locator("summary").click();
+    await p.waitForSelector(".audit-review a");
+    assert.match(await p.innerText("#audit-list"), /control13/);
+    assert.equal(await p.locator(".audit-review a").count(), 2);
+    await checkLayout(p);
+    await p.click("#audit-new-pairs");
+    assert.equal(await rows.count(), report.update.pairs.length);
+    await p.click("#audit-new-rules");
+    assert.equal(await rows.count(), 30);
+    await p.fill("#audit-search","R2962156");
+    assert.equal(await rows.count(), 10);
+    await p.click("#audit-boundaries summary");
+    assert.match(await p.innerText("#audit-boundaries"), /panicThreshold/);
+    await p.locator("#audit-stories button").last().click();
+    await p.waitForSelector("#audit-list details[open] blockquote");
+    assert.match(await p.innerText("#audit-list details[open]"), /grossAndPayable/);
+    await p.click("#audit-new-pairs");
+    await p.click("#pair-77 > summary");
+    await p.waitForSelector("#audit-list details[open] blockquote");
+    assert.match(await p.innerText("#audit-list details[open]"), /effective\d+/);
+    assert.equal(await p.locator("#audit-list details[open] blockquote").count(), 2);
+    await p.click("#lang");
+    assert.match(await p.innerText("#audit-list details[open]"), /coveredPersonalInterest/);
+    await p.click("#audit-list details[open] a[href^='?pair=']");
+    await p.waitForSelector("#audit-list details[open] blockquote");
+    assert.match(await p.innerText("#audit-list details[open]"), /planning_member.cast_vote_on_matter/);
+    await p.click("#audit-reset");
+    await p.fill("#audit-search","R2935355L60");
+    await rows.first().locator("summary").click();
+    await p.waitForSelector("#audit-list details[open] blockquote");
+    assert.match(await p.innerText("#audit-list details[open]"), /buyerKnewOfNonConformityAtConclusion/);
+    await checkLayout(p);
+    await p.click("#audit-reset");
+    await p.selectOption("#audit-filter", "cross");
+    assert.equal(await rows.count(), report.summary.cross_revision);
+    await p.selectOption("#audit-filter", "rules");
+    await p.click("#audit-more");
+    assert.equal(await rows.count(), 80);
+    await p.fill("#audit-search","R3104344L122");
+    assert.equal(await rows.count(), 1);
+    await p.click("#audit-list summary");
+    await p.click("#audit-list details button");
+    assert.match(await p.innerText("#audit-list details[open]"), /employer.employ_overtime/);
+  });
+}
+
+async function checkTranslationRows(page) {
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 800, 801, 1190]) {
+    await page.setViewportSize({width, height:850});
+    const rows = await page.locator("#tx-cases > details > summary, #tx-list > details > summary")
+      .evaluateAll(summaries => summaries.map(summary => {
+        const centers = [...summary.querySelectorAll("span, small")].map(cell => {
+          const range = document.createRange();
+          range.selectNodeContents(cell.firstChild);
+          const {top, height} = range.getBoundingClientRect();
+          return top + height / 2;
+        });
+        return [summary.parentElement.id, ...centers];
+      }));
+    for (const [row, title, id, status] of rows) {
+      assert.ok(Math.abs(id - status) <= 1, row + " ID and status at " + width);
+      if (width > 800) assert.ok(Math.abs(id - title) <= 1, row + " ID and title at " + width);
+      else assert.ok(id > title, row + " metadata below title at " + width);
+    }
+  }
+}
+
+for (const language of ["he", "en"]) {
+  test(language + " translation audit separates source issues from mutation gaps", async t => {
+    const p = await open(t, language, "translation.html?case=R3023928L77");
+    await p.waitForSelector("#tx-cases details[open] blockquote");
+    assert.equal(await p.locator("#tx-cases details").count(), 48);
+    assert.equal(await p.locator("#tx-cases summary .scope").count(), 42);
+    assert.match(await p.innerText("#tx-cases details[open]"), /commissionDirections18YOr18YA/);
+    assert.equal(await p.locator(".tx-outcomes > div").count(), 2);
+    await checkTranslationRows(p);
+    await checkLayout(p);
+    await p.click("#lang");
+    assert.match(await p.innerText("#tx-cases details[open]"), /Readings.lean/);
+    await p.click('[data-kind="proposed"]');
+    assert.equal(await p.locator("#tx-cases details").count(), 4);
+    await p.click('[data-kind="all"]');
+    await p.click('#tx-metrics a[href="?filter=open#tx-explore"]');
+    await p.waitForSelector("#tx-list > details");
+    assert.equal(await p.inputValue("#tx-filter"), "open");
+    assert.equal(await p.locator("#tx-list > details").count(), 8);
+    await p.selectOption("#tx-filter", "adopted");
+    assert.equal(await p.locator("#tx-list > details").count(), 21);
+    await p.selectOption("#tx-filter","all");
+    await p.click("#tx-more");
+    assert.equal(await p.locator("#tx-list details").count(), 75);
+    await p.fill("#tx-query","R3008074L52");
+    await p.click("#tx-list summary");
+    await p.waitForSelector("#tx-list blockquote");
+    assert.match(await p.innerText("#tx-list"), /difference0/);
+    await checkLayout(p);
+    await p.click("#tx-list .tx-fact summary >> nth=0");
+    assert.match(await p.innerText("#tx-list .tx-fact[open]"), /change0_0/);
+    await p.click("#case-R3099043L44 summary");
+    await p.click('a[href="?rule=R3099043L1397"]');
+    await p.waitForSelector("#rule-R3099043L1397[open] blockquote");
+    assert.match(await p.innerText("#tx-list"),/bankingCorporation/);
+    await p.fill("#tx-query","");
+    await p.selectOption("#tx-filter","review");
+    assert.ok(await p.locator("#tx-list details").count() > 0);
   });
 }
