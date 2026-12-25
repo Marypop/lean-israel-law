@@ -5,17 +5,15 @@
   "limits": "נבחנות שתיים עד שמונה כיתות כדי להוציא חפיפה עם שורת הכיתה היחידה. סיווג היציאות נתון וחניון נפרד.",
   "facts": {
     "toddlerDaycare": "Bool",
-    "multipleClasses": "Bool",
     "directOpenExitEveryFloor": "Bool",
     "classCount": "Nat"
   },
-  "when": "toddlerDaycare and multipleClasses and directOpenExitEveryFloor and classCount <= 8",
+  "when": "toddlerDaycare and directOpenExitEveryFloor and classCount >= 2 and classCount <= 8",
   "requires": "classCount <= 8",
   "examples": [
     {
       "input": {
         "toddlerDaycare": true,
-        "multipleClasses": true,
         "directOpenExitEveryFloor": true,
         "classCount": 8
       },
@@ -24,7 +22,6 @@
     {
       "input": {
         "toddlerDaycare": true,
-        "multipleClasses": true,
         "directOpenExitEveryFloor": true,
         "classCount": 7
       },
@@ -33,7 +30,6 @@
     {
       "input": {
         "toddlerDaycare": true,
-        "multipleClasses": true,
         "directOpenExitEveryFloor": true,
         "classCount": 9
       },
@@ -42,7 +38,6 @@
     {
       "input": {
         "toddlerDaycare": false,
-        "multipleClasses": true,
         "directOpenExitEveryFloor": true,
         "classCount": 8
       },
@@ -51,20 +46,34 @@
     {
       "input": {
         "toddlerDaycare": true,
-        "multipleClasses": false,
         "directOpenExitEveryFloor": true,
-        "classCount": 8
+        "classCount": 1
       },
       "supports": false
     },
     {
       "input": {
         "toddlerDaycare": true,
-        "multipleClasses": true,
         "directOpenExitEveryFloor": false,
         "classCount": 8
       },
       "supports": false
+    },
+    {
+      "input": {
+        "toddlerDaycare": true,
+        "directOpenExitEveryFloor": true,
+        "classCount": 0
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "toddlerDaycare": true,
+        "directOpenExitEveryFloor": true,
+        "classCount": 2
+      },
+      "supports": true
     }
   ]
 }
