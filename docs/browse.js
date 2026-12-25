@@ -9,7 +9,7 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
   const params = new URLSearchParams(location.search);
   const pageSize = 25;
   let page = Number(params.get("page")) || 1;
-  let data, rows, columns, spelling;
+  let data, rows, columns, spelling, areas;
   let exactSpelling = params.get("exact") === "1";
   const spellingOptions = el("div", null, "spelling-options");
   spellingOptions.hidden = true;
@@ -200,6 +200,77 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
         aliases: names.map(name => ({ name, key: normalize(name) }))
       });
     }
+  }
+
+  // Areas narrow the results and never change their order. The counts cover
+  // the current search, so an ambiguous word shows where it is used.
+  const areaSelect = $("#area");
+  let area = (laws && params.get("area")) || "";
+  const areasByLaw = new Map();
+  function indexAreas() {
+    if (!areas || areas.laws.length !== data.length) {
+      areaSelect.closest("label").hidden = true;
+      area = "";
+      return;
+    }
+    data.forEach((row, i) => areasByLaw.set(row, {
+      tags: areas.laws[i], via: data[areas.via[i]], method: areas.method?.[i]
+    }));
+    if (area !== "none" && !areas.areas.some(names => names[0] === area)) area = "";
+  }
+
+  function filterArea(found) {
+    if (!areasByLaw.size) return found;
+    const counts = areas.areas.map(() => 0);
+    let none = 0;
+    for (const row of found) {
+      const {tags} = areasByLaw.get(row);
+      for (const tag of tags) counts[tag]++;
+      if (!tags.length) none++;
+    }
+    const options = [new Option(tr("כל תחומי המשפט", "All areas of law"), "")];
+    const add = (name, value, count) => {
+      if (count || value === area) options.push(new Option(name + " (" + fmt(count) + ")", value));
+    };
+    const order = areas.areas.map((names, i) => [tr(...names), names[0], counts[i]]);
+    if (document.documentElement.lang !== "he") order.sort((a, b) => a[0].localeCompare(b[0], "en"));
+    for (const entry of order) add(...entry);
+    add(tr("ללא תחום", "No area recorded"), "none", none);
+    areaSelect.replaceChildren(...options);
+    areaSelect.value = area;
+    if (!area) return found;
+    const chosen = areas.areas.findIndex(names => names[0] === area);
+    return found.filter(row => {
+      const {tags} = areasByLaw.get(row);
+      return area === "none" ? !tags.length : tags.includes(chosen);
+    });
+  }
+
+  function areaLinks(row) {
+    const {tags, via, method} = areasByLaw.get(row);
+    const box = el("div", null, "law-areas");
+    box.append(el("strong", tr("תחומי משפט", "Areas of law")));
+    const list = el("span", null, "sources");
+    for (const tag of tags) {
+      const names = areas.areas[tag];
+      list.append(link("?" + new URLSearchParams({area: names[0]}), tr(...names)));
+    }
+    box.append(tags.length ? list : el("small", tr("לא נרשם תחום", "No area recorded")));
+    if (via) {
+      // The Knesset tags the linked law. Applying its tags here is an inference.
+      const reasons = {
+        authority_clause: ["סיווג משוער לפי החוק המוזכר בפסקת ההסמכה ", "Area inferred from the law named in the authority clause, "],
+        preamble: ["סיווג משוער לפי אזכור בפתיח של ", "Area inferred from an opening reference to "],
+        ambiguous: ["מוזכרים כמה חוקים. הסיווג המשוער מבוסס על ", "Several laws are mentioned. Area inferred from "],
+        name: ["סיווג משוער לפי דמיון לשם החוק המוזכר בפתיח ", "Area inferred from a similar name in the opening text, "],
+        title: ["סיווג משוער לפי התאמת הכותרת לשם ", "Area inferred from a title match with "],
+        indirect: ["סיווג משוער לפי הפניה עקיפה אל ", "Area inferred from an indirect reference to "]
+      };
+      const note = el("small", tr(...(reasons[method] || ["סיווג משוער לפי ", "Area inferred from "])));
+      note.append(el("bdi", via[0]));
+      box.append(note);
+    }
+    return box;
   }
 
   // Shards are generated from the catalog snapshot by tools/search_index.py.
@@ -466,6 +537,7 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
       const refs = el("div");
       refs.append(el("strong",tr("מקורות","Sources")), sources(row));
       if (primary && matchedText.has(row)) refs.append(evidenceText(matchedText.get(row)));
+      if (areasByLaw.size) refs.append(areaLinks(row));
       const review = el("div");
       review.append(el("strong",tr("מצב הבדיקה","Review status")), lawStatus(row,topics.length));
       panel.append(refs,review);
@@ -570,29 +642,15 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
     return value || "—";
   }
 
-  function evidenceLink(type, row, details = null, credit = false) {
-    const report = data[type];
-    const issue = new URL("https://github.com/matanpaul/lean-israel-law/issues/new");
-    issue.searchParams.set("title", "[finding-" + type + "] " + String(row[0]).slice(0, 100));
-    const body = [
-      tr(...reports[type].label) + " · " + data.counts.latest_revision,
-      location.href,
-      ...(details || [$("#raw-report").href]),
-      report.head.map((key, i) => key + ": " + row[i]).join("\n"),
-      tr("איזו הפניה בדקתי ומה מצאתי?", "Which citation did I check and what did I find?"),
-      tr("קישור למקור הרשמי, סעיף ותאריך תחולה", "Official source, section and effective date"),
-      tr("אם נעזרתי ב־AI, מה בדקתי בעצמי?", "If I used AI, what did I verify myself?"),
-      !details ? tr("קרדיט באתר (רשות): השאירו ריק כדי לוותר", "Optional site credit: leave blank to decline")
-        : credit ? tr("ארצה קרדיט באתר בשם הבא", "I would like site credit under this name")
-        : tr("ללא קרדיט באתר", "No site credit requested")
-    ];
-    issue.searchParams.set("body", body.join("\n\n"));
-    const action = details
-      ? link(issue.href, tr("פתיחת טיוטה לרשומה זו", "Open draft for this record"), "rv-btn evidence-draft")
-      : link(issue.href, tr("שליחת אסמכתה", "Submit evidence"), "evidence-link");
-    action.target = "_blank";
-    action.rel = "noopener";
-    return action;
+  const reportAction = () => tr("פתיחת טופס דיווח", "Open report form");
+  function workspaceURL(id) {
+    const url = new URL($("#report-history").href);
+    url.searchParams.set("lang", document.documentElement.lang);
+    if (id) {
+      url.hash = "";
+      url.searchParams.set("finding", id);
+    }
+    return url.href;
   }
 
   const machineLabels = {
@@ -609,13 +667,11 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
   function evidenceRecord(type, row, meta, item) {
     const card = el("div");
     const fieldsList = el("dl");
-    const details = [];
     function add(name, value, cls) {
       if (!value) return;
       const dd = el("dd", null, cls);
       dd.append(el(cls === "finding-id" ? "code" : "bdi", value));
       fieldsList.append(el("dt", name), dd);
-      details.push(name + " · " + value);
     }
     const column = key => row[data[type].head.indexOf(key)];
     add(tr("דבר חקיקה", "Instrument"), item.instrument || column("name"));
@@ -650,27 +706,20 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
     }
     const sources = el("div", null, "evidence-sources");
     const csv = $("#raw-report").href.replace("/blob/main/", "/blob/" + (meta.csv_commit || "main") + "/") + "#L" + item.line;
-    details.push(csv);
     if (column("knesset_id")) sources.append(link(knesset(column("knesset_id")), tr("מאגר הכנסת", "Knesset registry")));
     if (item.revision) {
       const url = "https://he.wikisource.org/w/index.php?oldid=" + item.revision;
       sources.append(link(url, tr("גרסת ויקיטקסט ", "Wikisource revision ") + item.revision, "pinned-source"));
-      details.push(url);
     } else {
       sources.append(el("p", tr("אין גרסת ויקיטקסט מזוהה לרשומה זו.", "No pinned Wikisource revision for this record.")));
     }
-    sources.append(link(csv, tr("שורת CSV מספר ", "CSV line ") + item.line, "evidence-csv"));
+    sources.append(link(csv, tr("שורת CSV מספר ", "CSV line ") + item.line + tr(" ב־GitHub ↖", " on GitHub ↗"), "evidence-csv"));
 
     const review = el("div", null, "evidence-review");
-    const consent = el("input");
-    consent.type = "checkbox";
-    const choice = el("label");
-    choice.append(consent, tr("ארצה קרדיט באתר אם הבדיקה תתקבל", "Credit me on the site if my review is accepted"));
-    const draft = evidenceLink(type, row, details);
-    consent.onchange = () => { draft.href = evidenceLink(type, row, details, consent.checked).href; };
-    review.append(el("p", tr("השוו לנוסח הרשמי לפני שליחה. רק שליחה ב־GitHub תפרסם את הדיווח עם שם המשתמש שלכם.",
-      "Check the official text first. GitHub publishes your review under your username only when you submit it.")), choice, draft);
-    card.append(fieldsList, sources, review);
+    review.append(link(workspaceURL(item.id), reportAction(), "rv-btn evidence-draft"),
+      el("p", tr("פרטי הממצא כבר בטופס. הוסיפו הסבר ומקור ושלחו. אפשר לעקוב אחרי התגובות דרך ״ההגשות שלי״ בלי חשבון GitHub.",
+        "The form includes this finding. Add your explanation and source, then submit. Track replies in “My submissions” without a GitHub account.")));
+    card.append(review, fieldsList, sources);
     return card;
   }
 
@@ -704,7 +753,7 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
     return group;
   }
 
-  async function showEvidence(type, row) {
+  async function showEvidence(type, row, submit = false) {
     const dialog = $("#evidence");
     const status = el("p", tr("טעינת אסמכתאות…", "Loading evidence…"));
     status.setAttribute("role", "status");
@@ -737,13 +786,18 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
           !Array.isArray(meta.groups) || !Array.isArray(items) || !items.length ||
           (type === "external" && items.length !== row[data.external.head.indexOf("references")]) ||
           items.some(item =>
-            typeof item.id !== "string" || !item.id || !Number.isSafeInteger(item.line) || item.line < 2 ||
+            typeof item.id !== "string" || !/^[a-f0-9]{64}$/.test(item.id) || !Number.isSafeInteger(item.line) || item.line < 2 ||
             (item.revision !== null && (!Number.isSafeInteger(item.revision) || item.revision < 1)) ||
             !Array.isArray(item.candidates) || item.candidates.some(c => typeof c !== "string") ||
             !Object.hasOwn(machineLabels, item.result) ||
             !Object.hasOwn(explanations, item.explanation))) throw Error("Invalid evidence");
       if (items.some(item => type === "external" ? item.citation !== row[0]
           : type !== "coverage" && item.instrument !== row[0])) throw Error("Stale evidence");
+      if (submit && items.length === 1) {
+        dialog.close();
+        location.assign(workspaceURL(items[0].id));
+        return;
+      }
       const group = evidenceGroup(type, row, meta, items);
       status.className = "sr";
       status.textContent = tr("האסמכתאות נטענו", "Evidence loaded");
@@ -754,16 +808,20 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
     }
   }
 
-  function evidenceButton(type, row) {
-    const button = el("button", tr("עיון במקור", "View evidence"), "view-evidence");
+  function evidenceButton(type, row, submit = false) {
+    const grouped = type === "external" && row[data[type].head.indexOf("references")] > 1;
+    const action = grouped ? tr("בחירת הפניה לדיווח", "Choose a citation to report") : reportAction();
+    const button = el("button", submit ? action : tr("עיון במקור", "View evidence"),
+      submit ? "evidence-link" : "view-evidence");
     button.type = "button";
-    button.setAttribute("aria-haspopup", "dialog");
+    if (!submit || grouped) button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-label", button.textContent + " · " + row[0]);
-    button.onclick = () => showEvidence(type, row);
+    button.onclick = () => showEvidence(type, row, submit);
     return button;
   }
 
   function renderReports() {
+    $("#report-history").href = workspaceURL();
     const group = $("#categories");
     const select = $("#type");
     const requested = params.get("type");
@@ -915,7 +973,7 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
         content.append(instrument ? link(wiki(row[0]),value,"law-title") : value);
         if (!laws && col === columns[0]) {
           const type = $("#type").value;
-          content.append(evidenceButton(type, row), evidenceLink(type, row));
+          content.append(evidenceButton(type, row), evidenceButton(type, row, true));
         }
         if (instrument && matchedAliases.has(row)) {
           const hint = el("small", tr("נמצא לפי ", "Matched on "));
@@ -942,7 +1000,7 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
     if (laws) $("#sort").options[0].textContent = query ? tr("לפי התאמה", "Best match") :
       tr("הכי הרבה הפניות", "Most references");
     const tests = terms.map(term => searchTest(term));
-    const filtered = laws ? searchLaws(query, terms, tests) : !terms.length ? rows : rows.filter(row => {
+    const filtered = laws ? filterArea(searchLaws(query, terms, tests)) : !terms.length ? rows : rows.filter(row => {
       const index = normalize(row.join(" ") + " " + row.map(label).join(" "));
       return tests.every(test => test(index));
     });
@@ -966,12 +1024,12 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
         laws ? tr("תוצאות", "results") : tr(...reports[$("#type").value].unit));
     }
     line.append(count);
-    if (q.value || $("#filter")?.value) {
+    if (q.value || $("#filter")?.value || area) {
       const clear = el("button", tr("ניקוי סינון", "Clear filters"), "link");
       clear.onclick = () => {
         q.value = "";
         exactSpelling = false;
-        if (laws) $("#filter").value = "";
+        if (laws) $("#filter").value = areaSelect.value = area = "";
         reset();
         q.focus();
       };
@@ -1018,6 +1076,7 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
       if (input.selectedIndex < 0) input.selectedIndex = 0;
     }
     input.addEventListener("change", () => {
+      if (input === areaSelect) area = input.value;
       if (!laws) { q.value = ""; exactSpelling = false; }
       reset();
     });
@@ -1032,14 +1091,22 @@ window.FINDING_CATEGORIES = {"internal":{"label":["הפניה פנימית לל�
     });
   // A missing spelling file must leave literal titles, aliases and reports usable.
   const spellingIndex = Promise.all([
-    import("./hebrew-spelling.js" + version), readSearchFile("spelling")
-  ]).then(([module, index]) => module.createSpellingSearch(index))
+    import("./hebrew-spelling.js" + version), readSearchFile("spelling"),
+    readSearchFile("families").catch(() => undefined)
+  ]).then(([module, index, reviewed]) => module.createSpellingSearch(index, reviewed))
     .catch(() => ({spellings: word => [word], spellingPattern: () => null}));
-  Promise.all([records, spellingIndex])
-    .then(([payload, index]) => {
+  // Without the areas file the search works as before and hides the filter.
+  const areaIndex = laws && fetch("data/areas.json" + version)
+    .then(response => response.ok ? response.json() : null).catch(() => null);
+  Promise.all([records, spellingIndex, areaIndex])
+    .then(([payload, index, tags]) => {
       data = payload;
       spelling = index;
-      if (laws) indexLaws();
+      areas = tags;
+      if (laws) {
+        indexLaws();
+        indexAreas();
+      }
       refresh();
     })
     .catch(error => {

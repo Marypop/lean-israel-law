@@ -6,7 +6,10 @@ which sections a proposed bill would change. The site works in Hebrew
 and English. Most source texts are in Hebrew.
 
 [Browse legislation](https://matanpaul.github.io/lean-israel-law/laws.html) ·
+[Compare definitions](https://matanpaul.github.io/lean-israel-law/definitions.html) ·
 [Explore findings](https://matanpaul.github.io/lean-israel-law/findings.html) ·
+[Rule conflicts and priorities](https://matanpaul.github.io/lean-israel-law/consequences.html) ·
+[Z3 discovery report](https://matanpaul.github.io/lean-israel-law/discovery.html) ·
 [Use the calculators](https://matanpaul.github.io/lean-israel-law/rules.html) ·
 [Review a law](https://matanpaul.github.io/lean-israel-law/review.html#new-law) ·
 [Changelog](CHANGELOG.md) ·
@@ -20,16 +23,23 @@ See [credit preferences](CONTRIBUTING.md#homepage-credit) to opt out.
 
 ## Help with one section
 
-[Copy a task for your AI assistant](https://matanpaul.github.io/lean-israel-law/#contribute)
-and paste it into Codex, Claude Code, Gemini CLI or another coding assistant.
+[Open the volunteer workspace](https://volunteer-production-9d45eae4.up.railway.app/?lang=en)
+to pick sections, submit drafts and follow reviewer feedback in the same
+browser. Anyone can start without an invitation or a GitHub account.
+
+Prefer a coding assistant? [Choose 1, 5 or 10 sections and copy the prompt](https://matanpaul.github.io/lean-israel-law/#contribute).
+Paste it into Codex, Claude Code, Gemini CLI or another coding assistant.
 You can also copy this message directly.
 
 ```text
 Help me contribute one section to https://github.com/matanpaul/lean-israel-law. Open a clean checkout, read AGENTS.md and follow the volunteer task. Use only my existing tools and subscription. Show me the draft and checks in plain English. Ask before posting anything on GitHub. If access is unavailable, give me the draft file.
 ```
 
-The assistant picks one task and prepares the changes. You choose whether
-to share them. You can also [review the wording yourself](https://matanpaul.github.io/lean-israel-law/review.html#help).
+One section is the default. For a larger assignment, replace “one section”
+with “5 related sections in one PR” or “10 related sections in one PR”.
+The [CLI](contributions/README.md#choose-an-assignment) groups consecutive
+sections from the same law. You choose whether to share the drafts.
+You can also [review the wording yourself](https://matanpaul.github.io/lean-israel-law/review.html#help).
 [How drafts are checked](contributions/README.md).
 
 **Independent research.** The collection draws on the volunteer-maintained
@@ -113,6 +123,11 @@ For an unfamiliar word of at least four letters, search can also try
 adding or removing one internal י or ו when there is a single plausible
 match in the indexed vocabulary.
 
+A [reviewed list](tools/hebrew_families.txt) adds equivalent endings and
+spellings, such as משכנתה/משכנתא, נזיקין/נזיקים, תפיסה/תפישה and מסוים/מסויים.
+Verified stems match across inflections, such as נסיונם/ניסיונם.
+An unfamiliar ending such as משכנטה also works when one indexed word fits.
+
 The site shows the extra spellings it searches. Choose **Use exact spelling**
 to disable expansion. Some variants may be missed and different words can
 share a spelling. Results keep the original text, and expansion never
@@ -122,6 +137,23 @@ The [index builder](tools/search_index.py) splits the text index into 256
 files so a query only needs the relevant ones. A UI-only rebuild checks and
 reuses the committed index. A full build requires matching source pages
 and their revision manifest in `source/wikisource/`.
+
+**Area of law.** A word can mean different things in different fields. Choose
+an area to keep only its texts, for example [שכר in employment law](https://matanpaul.github.io/lean-israel-law/laws.html?q=שכר&area=תעסוקה).
+The list counts the current results in each area. Laws carry the subject tags
+of the Knesset legislation database. For regulations, the site and MCP
+explain how [the index](tools/law_areas.py) inferred a subject from a reference
+or a title. These suggestions help with search and do not establish legal
+authority. The filter preserves result order.
+
+## Compare definitions
+
+Search for a term such as [עובד במשכורת](https://matanpaul.github.io/lean-israel-law/definitions.html#term=עובד+במשכורת)
+to see which laws and regulations define it. Labels show a definition by
+reference, the same text, a different text, or several of these at once.
+Explicit contradictions appear with the type, rank and date of each
+instrument. This is a comparison of texts, not a legal conclusion. See the
+[rules and limits](tools/DEFINITIONS.md).
 
 ## Review a law
 
@@ -274,8 +306,12 @@ A transition clause may deliberately cite an earlier law.
 Choose **View evidence** on a [finding](https://matanpaul.github.io/lean-israel-law/findings.html?type=ambiguous).
 The panel identifies the source revision when known, the CSV line, the
 machine result and its limits. A grouped title opens individual citations.
-The draft link prepares a review for you to check before posting. Site
-credit is optional.
+Choose **Open report form**, describe your check and cite the official source.
+Choose **Publish report for review** to post the report publicly on GitHub
+through the project account. Changes to the site require team review and approval.
+Public credit is optional. Return to [My submissions](https://volunteer-production-9d45eae4.up.railway.app/?lang=en#history)
+in the same browser to read feedback or correct your report. You can do
+this without a GitHub account.
 
 Use `python3 tools/finding_evidence.py` to export the [local evidence
 file](tools/FINDING_REVIEW.md) for every CSV row, including records outside
@@ -332,8 +368,8 @@ reruns the full proof suite when its inputs change.
 ## Use the MCP server
 
 The [read-only MCP server](mcp/README.md) lets MCP clients search Hebrew
-legislation, browse section structure, review citation findings and read
-snapshot totals. The guide covers local use and optional Cloudflare hosting.
+legislation, browse section structure, compare definitions, review citation
+findings and read snapshot totals. The guide covers local use and optional Cloudflare hosting.
 
 ## Help review the models
 

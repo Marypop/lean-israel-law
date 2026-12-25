@@ -11,6 +11,9 @@ on:
       - 'tools/fixtures/finding-baseline.json'
       - 'tools/proof_inputs.py'
       - 'tools/search_index.py'
+      - 'tools/definitions.py'
+      - 'site-src/definitions-core.js'
+      - 'docs/data/definitions/**'
       - 'tools/refs.py'
       - 'tools/parse.py'
       - 'docs/data/evidence/**'
@@ -22,9 +25,12 @@ on:
       - 'IlLaw/Index.lean'
       - 'Gen/**'
       - 'docs/data/laws.json'
+      - 'docs/data/areas.json'
       - 'docs/data/results.json'
       - 'results/**'
       - 'docs/data/search/spelling.json'
+      - 'docs/data/search/families.json'
+      - 'site-src/hebrew-spelling.js'
       - 'docs/data/search/manifest.json'
   pull_request:
     paths: *mcp-paths
