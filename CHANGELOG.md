@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Added 2,101 volunteer tasks from 31 texts on benefits, health, accessibility, families and education. National Insurance tables retain their own numbering, and the picker skips repeal notices preceded by former section numbers.
+- נוספו 2,101 משימות להתנדבות מ־31 מקורות בנושאי קצבאות, בריאות, נגישות, משפחה וחינוך. פריטים בלוחות חוק הביטוח הלאומי שומרים על המספור הנפרד שלהם. כלי הבחירה מדלג גם על הודעות ביטול המופיעות אחרי מספר הסעיף הישן.
+
+- Added 2,001 volunteer tasks from 17 texts on transport, accessibility, vehicle insurance and accident compensation. Traffic schedules now display their own headings in the volunteer workspace.
+- נוספו 2,001 משימות להתנדבות מ־17 מקורות בנושאי תחבורה, נגישות, ביטוח רכב ופיצויים לנפגעי תאונות דרכים. במרחב ההתנדבות, פריטי התוספות לתקנות התעבורה מוצגים כעת תחת כותרת התוספת המתאימה.
+
+- Added an optional bilingual volunteer workspace and API for reservations, Lean checks, submissions, corrections and human feedback. Includes a local preview that cannot publish.
+- נוסף מרחב התנדבות דו־לשוני עם API לבחירת סעיפים, בדיקות Lean, הגשת טיוטות, תיקונים ומשוב אנושי. אפשר להתנסות מקומית בלי לפרסם דבר.
+
+- Added 1,966 volunteer tasks from four complete texts on planning, building permits and land. The picker preserves dotted item numbers and skips notices after Wikisource anchors.
+- נוספו 1,966 משימות להתנדבות מארבעה מקורות מלאים בתחומי התכנון, רישוי הבנייה והמקרקעין. כלי הבחירה שומר כעת על מספרי פריטים עם נקודות ומסנן גם הודעות ביטול, מחיקה ופקיעה שמופיעות אחרי עוגנים של ויקיטקסט.
+
+- Added 799 volunteer tasks from eight complete texts on insolvency, court fees and employee insurance. The picker now skips consolidation notices preceded by HTML comments.
+- נוספו 799 משימות להתנדבות משמונה מקורות מלאים בנושאי חדלות פירעון, אגרות בתי משפט וביטוח זכויות עובדים. כעת מסוננות גם הודעות על שילוב נוסח בחוק אחר שמופיעות אחרי הערות HTML.
+
+- Filter search results by area of law on the site and through MCP. Both show the basis for suggested areas when a text has no direct Knesset classification.
+- אפשר לסנן את תוצאות החיפוש לפי תחום משפט באתר וב־MCP. כשאין סיווג ישיר ממאגר הכנסת, מוצג גם הבסיס לסיווג המשוער.
+
+- Search now matches equivalent Hebrew endings and more full and defective spellings, such as משכנתה/משכנתא, נזיקין/נזיקים and מסוים/מסויים. Verified stems match in every inflection, as in נסיונם/ניסיונם. Lookalikes such as הפרטה and הפרתה stay separate.
+- החיפוש מזהה סיומות חלופיות וצורות נוספות של כתיב מלא וחסר, למשל משכנתה/משכנתא, נזיקין/נזיקים ומסוים/מסויים. צורות כתיב שנבדקו מזוהות גם בנטיות המילה, כמו נסיונם/ניסיונם. מילים דומות כמו הפרטה והפרתה נשארות נפרדות.
+
+- Added 821 volunteer tasks from 17 laws covering consumer transactions, contracts, flights, housing, payments, credit and insurance. The picker now keeps schedule items followed by a publication note.
+- נוספו 821 משימות להתנדבות מתוך 17 חוקים בנושאי צרכנות, חוזים, טיסות, דיור, תשלומים, אשראי וביטוח. כעת גם פריטים בתוספת שאחריהם הערת פרסום נשארים בתור.
+
+- Added a page and an MCP tool that compare definitions of a Hebrew term across laws and regulations. They show references, matching text, different text and explicit contradictions, with the type, rank and date of each instrument.
+- נוספו עמוד וכלי MCP להשוואת הגדרות של מונח בחוקים ובתקנות. הם מציגים הפניות, נוסח זהה, נוסח שונה וסתירות מפורשות, לצד הסוג, הדרג והתאריך של כל דבר חקיקה.
+
 - Added offline verification for recovered Wikisource and Knesset inputs. The occurrence audit now skips the empty source page and rejects missing published titles.
 - נוספה בדיקה מקומית של קובצי ויקיטקסט והכנסת ששוחזרו. בדיקת המופעים מדלגת על דף המקור הריק ומוודאת שלא חסרות כותרות מהמהדורה שפורסמה.
 
