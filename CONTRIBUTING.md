@@ -1,5 +1,14 @@
 # Contributing to Lean Israel Law
 
+## Use a volunteer workspace
+
+[Open the workspace](https://volunteer-production-9d45eae4.up.railway.app/?lang=en) in a browser you control.
+No invitation or GitHub account is required. Use the same browser when you return.
+Pick one, five or ten related sections, confirm a reservation and submit the JSON.
+The workspace runs Lean and shows feedback in **My submissions**. You can correct
+one section at a time. The team handles GitHub and the review. See the
+[preview and API guide](intake/README.md) for the optional service.
+
 ## Let a coding assistant do the setup
 
 [Choose a task size](https://matanpaul.github.io/lean-israel-law/#contribute),

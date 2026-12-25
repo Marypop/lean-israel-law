@@ -37,6 +37,14 @@ class DraftTests(unittest.TestCase):
             with self.subTest(edit=field), self.assertRaises(ValueError):
                 compile_rule(self.key, self.section, {**bad, field: edit})
 
+    def test_example_limit(self):
+        rows = [{"input": {"defaultsApply": True, "assigned": 24, "acting": n},
+                 "supports": n > 12} for n in range(25)]
+        draft = {**self.example, "examples": rows[:24]}
+        self.assertEqual(compile_rule(self.key, self.section, draft).count("example :"), 24)
+        with self.assertRaisesRegex(ValueError, "Supply 2–24 examples"):
+            compile_rule(self.key, self.section, {**draft, "examples": rows})
+
     def test_lines_and_repeated_labels(self):
         data = "<שם> חוק\n@ 1. ראש\n: טקסט\n@ הערה\n: נספח\n== תוספת ==\n@ 1. חוזר\n"
         parsed = queue.packets(42, data, ["חוק", "חוק", 0, 2])
@@ -146,6 +154,82 @@ class DraftTests(unittest.TestCase):
         actual = "@ 1. <!-- amendment --> : הוראה תקפה. ((הערה))"
         self.assertEqual(queue.candidates({self.key: dict(text=actual)}, set(), {}), [self.key])
 
+    def test_duplicate_numbers_in_one_heading_use_source_lines(self):
+        keys = [f"R3099041L{n}" for n in (4768, 4776, 4781, 4784, 4793)]
+        self.assertEqual(queue.batch_labels(self.sources, keys),
+                         "6, 7, 8, 9 (L4784), 9 (L4793)")
+        for key in keys[-2:]:
+            self.assertEqual(queue.batch_labels(self.sources, [key]), f"9 (L{self.sources[key]['line']})")
+            self.assertEqual(self.sources[key]["label"], "9")
+        # The same number in different schedules does not collide within a heading.
+        for key in ("R3098661L376", "R3098661L8065"):
+            self.assertEqual(queue.batch_labels(self.sources, [key]), "2.01")
+
+    def test_permit_schedule_numbers_and_notices(self):
+        packets = {k: v for k, v in self.sources.items() if k.startswith("R3098661L")}
+        available = set(queue.candidates(packets, set(), {}))
+        self.assertEqual(len(available), 936)
+        for line, label, selectable in [(193, "1.01", False), (6896, "10.10א", False),
+                                        (7382, "19.05", False), (1058, "3.2.1.17", True),
+                                        (4689, "4.01", True)]:
+            with self.subTest(line=line):
+                key = f"R3098661L{line}"
+                self.assertEqual(packets[key]["label"], label)
+                self.assertEqual(key in available, selectable)
+        # The second and fifth schedules both have an item 2.01.
+        first, other = "R3098661L376", "R3098661L8065"
+        self.assertTrue({first, other} <= available)
+        self.assertEqual([packets[k]["label"] for k in (first, other)], ["2.01", "2.01"])
+        self.assertEqual([packets[k]["context"] for k in (first, other)], ["sch2", "sch5"])
+        self.assertEqual(packets[first]["path"][0], "תוספת שניה")
+
+    def test_traffic_schedules_keep_their_own_headings(self):
+        # Item 1 occurs in the body and several schedules. A schedule's internal
+        # sequence number can differ from the printed number after schedule 14A.
+        body, first, tenth, last = (self.sources[f"R3102746L{line}"]
+                                   for line in (19, 6245, 7875, 8021))
+        self.assertEqual([item["label"] for item in (body, first, tenth, last)], ["1"] * 4)
+        self.assertEqual(body["context"], "body")
+        self.assertEqual(len({item["context"] for item in (body, first, tenth, last)}), 4)
+        self.assertEqual([item["path"][0] for item in (first, tenth, last)],
+                         ["תוספת ראשונה", "תוספת עשירית", "תוספת חמש עשרה"])
+        self.assertTrue(first["path"][1].startswith("חלק א"))
+
+    def test_traffic_ordinance_alternative_wording(self):
+        keys = ["R3099039L1386", "R3099039L1394"]
+        self.assertEqual(queue.candidates({k: self.sources[k] for k in keys}, set(), {}), keys)
+        self.assertEqual(queue.batch_labels(self.sources, keys), "69א (L1386), 69א (L1394)")
+        self.assertIn("החל מיום תחילתן", self.sources[keys[1]]["text"])
+
+    def test_national_insurance_former_numbers_and_partial_repeal(self):
+        packets = {k: v for k, v in self.sources.items() if k.startswith("R3103918L")}
+        available = set(queue.candidates(packets, set(), {}))
+        self.assertEqual(len(available), 522)
+        self.assertTrue({"R3103918L422", "R3103918L1939"}.isdisjoint(available))
+        # Only subsection (a) of §165 is repealed. The rest is still a task.
+        self.assertIn("R3103918L1408", available)
+        self.assertIn(": (ב)", packets["R3103918L1408"]["text"])
+        linked = {self.key: dict(text="@ 1. [[217א]] : ((הערה))")}
+        self.assertEqual(queue.candidates(linked, set(), {}), [self.key])
+
+    def test_insurance_tables_have_separate_numbering(self):
+        keys = ["R3103918L4679", "R3103918L4688", "R3103918L4931"]
+        self.assertEqual(len({self.sources[k]["context"] for k in keys}), 3)
+        for key in keys:
+            item = self.sources[key]
+            self.assertEqual(item["label"], "1")
+            self.assertTrue(item["context"].startswith("לוח "))
+            self.assertNotRegex(" ".join(item["path"]), r"__NOTOC__|<עוגן")
+            self.assertEqual(queue.batch_labels(self.sources, [key]), "1")
+
+    def test_alternate_wordings_in_social_and_family_laws(self):
+        for rev, label, first, second in [(3103918, "283", 2638, 2641),
+                                          (3102686, "7ג", 146, 170),
+                                          (3024225, "20", 88, 96)]:
+            keys = [f"R{rev}L{n}" for n in (first, second)]
+            self.assertEqual(queue.batch_labels(self.sources, keys),
+                             f"{label} (L{first}), {label} (L{second})")
+            self.assertNotEqual(self.sources[keys[0]]["text"], self.sources[keys[1]]["text"])
 
 
 class BatchTests(unittest.TestCase):
@@ -172,6 +256,7 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(len(keys), size)
                 self.assertIn(keys, list(queue.batches(self.group, self.keys, size)))
                 self.assertIn("check " + " ".join(keys), out.getvalue())
+                self.assertIn("review_drafts.py " + " ".join(keys), out.getvalue())
                 self.assertIn("claim " + " ".join(keys), out.getvalue())
                 for k in keys:
                     self.assertEqual(read_draft(Path(temp) / f"{k}.json"), queue.template(self.group[k]))
@@ -298,6 +383,21 @@ class BatchTests(unittest.TestCase):
         threads[0]["comments"]["totalCount"] = 101
         with patch.object(queue, "gh", side_effect=[json.dumps(summary), json.dumps(threads[0])]):
             self.assertEqual(queue.pr_status(1)["reviewThreads"][0]["moreRepliesAt"], url + "/files")
+
+    def test_status_includes_rule_feedback_for_current_job(self):
+        url = f"https://github.com/{queue.REPO}/actions/runs/8/job/9"
+        check = dict(name="Rule review", detailsUrl=url, workflowName="CI",
+                     status="COMPLETED", conclusion="FAILURE")
+        pr = dict(headRefOid="abc", statusCheckRollup=[check, dict(check, name="Unrelated"),
+                  dict(check, detailsUrl="https://example.org/9")])
+        note = dict(path="draft.json", line=9, level="failure", message="Missing boundary")
+        with patch.object(queue, "gh", side_effect=[json.dumps(pr), json.dumps(note), ""]) as gh:
+            result = queue.pr_status(1)
+            self.assertIn(f"repos/{queue.REPO}/check-runs/9/annotations", gh.call_args_list[1].args)
+        self.assertEqual(result["ruleReview"], [dict(url=url, status="COMPLETED", conclusion="FAILURE",
+                                                    annotations=[note])])
+        with patch.object(queue, "gh", side_effect=[json.dumps(pr), ValueError("Unavailable"), ""]):
+            self.assertIn("error", queue.pr_status(1)["ruleReview"][0])
 
     def test_submit_one_checked_pr_only(self):
         keys = self.keys[:5]

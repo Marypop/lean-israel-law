@@ -192,6 +192,36 @@
         "effectivePeriodExpired": false
       },
       "supports": false
+    },
+    {
+      "input": {
+        "civilClaimInRegionalLabourCourt": true,
+        "daysCauseToFiling": 1827,
+        "commissionerComplaintSameMatter": true,
+        "commissionerHandlingDays": 800,
+        "effectivePeriodExpired": true
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "civilClaimInRegionalLabourCourt": true,
+        "daysCauseToFiling": 1096,
+        "commissionerComplaintSameMatter": false,
+        "commissionerHandlingDays": 0,
+        "effectivePeriodExpired": true
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "civilClaimInRegionalLabourCourt": true,
+        "daysCauseToFiling": 1827,
+        "commissionerComplaintSameMatter": true,
+        "commissionerHandlingDays": 731,
+        "effectivePeriodExpired": true
+      },
+      "supports": false
     }
   ]
 }
