@@ -68,6 +68,16 @@ def packets(rev, text, row):
         context, path = section["ctx"], section["path"]
         if context == "body" and schedule:
             context, path = schedule["schedule_ctx"], [schedule["text"], *path]
+        if schedule and schedule["text"] in path:
+            # The Traffic Regulations nest schedule headings below the final
+            # body part in the markup. Start the packet at the schedule itself.
+            path = path[path.index(schedule["text"]):]
+            path[0] = path[0].replace("__NOTOC__", "").strip()
+        if context == "body" and path and path[0].startswith("לוח "):
+            # National Insurance tables restart numbering independently of
+            # the main sections. Keep the printed table and part together.
+            path = [re.sub(r"__NOTOC__|<עוגן [^>]+>", "", name).strip() for name in path]
+            context = path[0]
         end = boundaries[bisect_right(boundaries, start)]
         key = f"R{rev}L{start}"
         dotted = DOTTED_HEAD.match(lines[start-1])
@@ -190,7 +200,10 @@ def reserve(keys, queue, who):
 def candidates(queue, existing, taken):
     # Strip only the leading label and metadata. A later sentence may end in a note.
     label = re.compile(r"^@[^.\n]*\.")
-    notice = re.compile(r"\s*(?:<עוגן [^>\n]+>\s*)?(?:\(תיקון[^)]*\)\s*)?:?\s*\(\(")
+    # Some consolidations put the former section number (e.g. [127מז(ב)])
+    # before the amendment date. Do not consume a Wikisource link [[...]].
+    notice = re.compile(r"\s*(?:<עוגן [^>\n]+>\s*)?(?:\[\d+[א-ת]*(?:\([א-ת]+\))?\]\s*)?"
+                        r"(?:\(תיקון[^)]*\)\s*)?:?\s*\(\(")
 
     def is_notice(text):
         text = COMMENT.sub("", text)
@@ -292,6 +305,7 @@ def start(queue, existing, offline, claim, size=1):
         print(json.dumps(packet, ensure_ascii=False, indent=2))
     args = " ".join(keys)
     print(f"Check: python3 tools/contribute.py check {args}")
+    print(f"Test examples with Z3 locally or in CI. Run python3 tools/review_drafts.py {args}")
     if not claim:
         print(f"After approval: python3 tools/contribute.py claim {args}")
     print(f"Push only these drafts to codex/rule-{keys[0]} after approval.")
@@ -364,7 +378,26 @@ def submit(queue, keys):
 
 def pr_status(number):
     result = json.loads(gh("pr", "view", str(number), "--repo", REPO, "--json",
-                           "url,state,isDraft,reviewDecision,comments,reviews"))
+                           "url,state,isDraft,reviewDecision,comments,reviews,headRefOid,statusCheckRollup"))
+    # Use the current head's job ID, never a URL supplied in a comment or an older run.
+    result["ruleReview"] = []
+    for check in result.pop("statusCheckRollup", None) or []:
+        if check.get("name") != "Rule review" or check.get("workflowName") != "CI":
+            continue
+        job = re.fullmatch(rf"https://github\.com/{REPO}/actions/runs/[0-9]+/job/([0-9]+)",
+                           check.get("detailsUrl") or "")
+        if not job:
+            continue
+        entry = dict(url=check["detailsUrl"], status=check["status"],
+                     conclusion=check.get("conclusion"), annotations=[])
+        if check["status"] == "COMPLETED":
+            try:
+                annotations = gh("api", "--paginate", f"repos/{REPO}/check-runs/{job[1]}/annotations",
+                                 "--jq", ".[] | {path, line: .start_line, level: .annotation_level, message} | @json")
+                entry["annotations"] = [json.loads(line) for line in annotations.splitlines()]
+            except (ValueError, subprocess.TimeoutExpired):
+                entry["error"] = "Annotations unavailable. Open the linked job for details."
+        result["ruleReview"].append(entry)
     # gh pr view returns review summaries, but inline findings live on threads.
     owner, name = REPO.split("/")
     query = """

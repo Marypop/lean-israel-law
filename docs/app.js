@@ -26,13 +26,72 @@
     document.dispatchEvent(new Event("langchange"));
   }
 
+  // The guest workspace and Pages use different origins and cannot share a preference.
+  const requestedLanguage = document.getElementById("report-history") && new URLSearchParams(location.search).get("lang");
+  if (requestedLanguage === "en" || requestedLanguage === "he") language(requestedLanguage);
+  else {
+    try {
+      if (localStorage.getItem("lil-lang") === "en") language("en");
+    } catch {}
+  }
   toggle.addEventListener("click", () => {
     language(root.lang === "he" ? "en" : "he");
+    if (requestedLanguage) {
+      const url = new URL(location.href);
+      url.searchParams.set("lang", root.lang);
+      history.replaceState(null, "", url);
+    }
     try { localStorage.setItem("lil-lang", root.lang); } catch {}
   });
-  try {
-    if (localStorage.getItem("lil-lang") === "en") language("en");
-  } catch {}
+
+  // Only the count is readable here. The workspace session is first-party only.
+  const inbox = document.querySelector("#report-history, [data-history]");
+  if (inbox && location.origin === "https://matanpaul.github.io") {
+    if (!inbox.dataset.he) inbox.dataset.he = inbox.textContent;
+    const endpoint = new URL("/reply-count", inbox.href);
+    const badge = document.createElement("span");
+    badge.className = "reply-count";
+    badge.setAttribute("role", "status");
+    let count = 0, timer, pending;
+    function paintCount() {
+      if (!count) { badge.remove(); return; }
+      const he = root.lang === "he";
+      const label = count === 1 ? (he ? "תגובה חדשה" : "1 new reply") :
+        count + (he ? " תגובות חדשות" : " new replies");
+      if (badge.title !== label) {
+        badge.title = label;
+        badge.setAttribute("aria-label", label);
+        badge.textContent = count > 99 ? "99+" : count;
+      }
+      // Translating a link replaces its previous text and children.
+      if (!badge.isConnected) inbox.append(badge);
+    }
+    async function checkCount() {
+      clearTimeout(timer);
+      pending?.abort();
+      if (document.hidden) return;
+      const controller = pending = new AbortController();
+      try {
+        const response = await fetch(endpoint, {credentials:"include", redirect:"error",
+          referrerPolicy:"no-referrer", cache:"no-store",
+          signal:AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])});
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!controller.signal.aborted && Number.isSafeInteger(data.count) && data.count >= 0) {
+          count = data.count;
+          paintCount();
+        }
+      } catch {
+        // The link still works when the workspace is offline or cookies are blocked.
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(checkCount, 30000);
+      }
+    }
+    document.addEventListener("langchange", paintCount);
+    document.addEventListener("visibilitychange", checkCount);
+    window.addEventListener("pageshow", event => { if (event.persisted) checkCount(); });
+    checkCount();
+  }
 
   const invite = document.getElementById("contribute");
   if (invite) {
@@ -40,6 +99,18 @@
     const status = invite.querySelector(".task-feedback");
     const repo = "https://github.com/matanpaul/lean-israel-law";
     const sizes = invite.querySelector(".task-size");
+    const workspace = invite.querySelector("[data-workspace]");
+    function updateWorkspace() {
+      const url = new URL(workspace.href);
+      url.searchParams.set("lang", root.lang);
+      url.searchParams.set("size", sizes.querySelector("input:checked").value);
+      workspace.href = url.href;
+      const historyLink = document.querySelector("[data-history]");
+      if (historyLink) historyLink.href = workspace.origin + "/?lang=" + root.lang + "#history";
+    }
+    updateWorkspace();
+    document.addEventListener("langchange", updateWorkspace);
+    sizes.addEventListener("change", updateWorkspace);
     function task() {
       const size = sizes.querySelector("input:checked").value;
       const single = size === "1";
