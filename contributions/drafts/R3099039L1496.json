@@ -1,0 +1,47 @@
+{
+  "source": "R3099039L1496:5e2008f307f85d65f0d24a080979acc46517847b7a2d36fd6d7f77e638f325bc",
+  "quote": "לא יגבה דמי חניה בחניון, אלא לפי יחידות זמן של 15 דקות",
+  "effect": "Under section 70B1(a) as first worded, after the first hour a parking lot charges only by units of 15 minutes.",
+  "limits": "The amendment dated 2.12.2025 to charging by the minute is not encoded; daily and monthly fees are excluded by one fact. Other regulations, definitions and later amendments are not checked.",
+  "facts": {
+    "chargesAfterFirstHour": "Bool",
+    "perUnitOf15Minutes": "Bool",
+    "flatDayOrMonthFee": "Bool"
+  },
+  "when": "chargesAfterFirstHour and not perUnitOf15Minutes and not flatDayOrMonthFee",
+  "requires": "chargesAfterFirstHour",
+  "examples": [
+    {
+      "input": {
+        "chargesAfterFirstHour": true,
+        "perUnitOf15Minutes": false,
+        "flatDayOrMonthFee": false
+      },
+      "supports": true
+    },
+    {
+      "input": {
+        "chargesAfterFirstHour": true,
+        "perUnitOf15Minutes": true,
+        "flatDayOrMonthFee": false
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "chargesAfterFirstHour": true,
+        "perUnitOf15Minutes": false,
+        "flatDayOrMonthFee": true
+      },
+      "supports": false
+    },
+    {
+      "input": {
+        "chargesAfterFirstHour": false,
+        "perUnitOf15Minutes": false,
+        "flatDayOrMonthFee": false
+      },
+      "supports": false
+    }
+  ]
+}
